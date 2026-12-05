@@ -12,6 +12,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "LicenceTests.h"
+#include "Promo3D.h"
 #include <cmath>
 #include <map>
 
@@ -791,9 +792,54 @@ static void demos (const juce::File& od, const juce::File& vocal, double vBpm, c
     }
 }
 
+// ── 3D promo take (Blender): the page demo's storyboard, every change a real press or dial turn ──
+//   AutoDelayProTest promo3d <outdir> <loop.wav> <bpm>
+// Dry stabs (PING PONG, dotted 1/8, MIX 0); MIX up; DUB pressed and FEEDBACK up; two bars of tail.
+static int promo3dTake (char** argv)
+{
+    const juce::File od { juce::String (argv[2]) };
+    double rate = 44100.0;
+    auto loop = promo3d::load (juce::File (juce::String (argv[3])), rate);
+    const double bpm = juce::String (argv[4]).getDoubleValue();
+    if (loop.getNumSamples() == 0) return 1;
+    const double bar = 240.0 / bpm;
+    const double mixAt = 1.75 * bar, dubAt = 5.75 * bar, fbAt = 6.0 * bar, stopAt = 8.5 * bar, seconds = 10.5 * bar;
+    auto input = promo3d::loopTo (loop, (int) std::ceil ((seconds + 1.0) * rate));
+    auto p = std::make_unique<APP>();
+    { hz::LicenceInfo li; li.kind = hz::LicenceInfo::pro; p->setLicenceInfo (li); }
+    promo3d::Head head; head.bpm = bpm;
+    p->setPlayHead (&head);
+    setParam (*p, "style", (float) ad::pingPong);
+    setParam (*p, "time", (float) ad::n8D);
+    setParam (*p, "feedback", 45.0f);
+    setParam (*p, "mix", 0.0f);
+    p->setRateAndBufferSizeDetails (rate, BS); p->prepareToPlay (rate, BS);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+    auto* e = dynamic_cast<AutoDelayProAudioProcessorEditor*> (ed.get());
+
+    promo3d::Job job;
+    job.proc = p.get(); job.editor = ed.get(); job.input = &input; job.sr = rate; job.block = BS; job.bpm = bpm;
+    job.seconds = seconds; job.stopAt = stopAt;
+    job.accent = juce::Colour (0xff3ddc97);
+    job.outDir = od;
+    job.tick = [e] { e->timerCallback(); };
+    auto* mix = promo3d::findKnob (*ed, *p, "mix");
+    auto* fb = promo3d::findKnob (*ed, *p, "feedback");
+    auto* dub = promo3d::find (*ed, "DUB");
+    if (mix == nullptr || fb == nullptr || dub == nullptr) { std::printf ("promo3d: MIX / FEEDBACK / DUB not found\n"); return 1; }
+    job.events.push_back ({ 0.0, nullptr, 0, 0, "Dry chord stabs." });
+    job.events.push_back ({ mixAt, mix, 35.0, 0.45, "MIX up: dotted-1/8 ping pong, on the tempo." });
+    job.events.push_back ({ dubAt, dub, 0, 0, "DUB, with the feedback turned up.",
+                            [&] { std::printf ("after DUB: time %.0f\n", p->apvts.getRawParameterValue ("time")->load()); } });
+    job.events.push_back ({ fbAt, fb, 75.0, 1.0 });
+    job.atBlock = [&] (juce::int64 pos) { head.ppq = (double) pos / rate * bpm / 60.0; head.samples = pos; };
+    return promo3d::run (job) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 4 && juce::String (argv[1]) == "promo3d") return promo3dTake (argv);
     if (argc > 3 && juce::String (argv[1]) == "scan")   // scan <wav> <bpm>: print where AUTO THROWS fire
     {
         double rate = 44100; auto x = loadStereo (juce::File (juce::String (argv[2])), rate);

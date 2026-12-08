@@ -4,6 +4,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 
 project(AutoDelayPro VERSION 1.0.0)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # 8 Dec 2026: self-contained Windows build, no VC++ redist needed
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(AUTODELAYPRO_COPY_PLUGIN_AFTER_BUILD "Copy built plugins into local plug-in folders" ON)
